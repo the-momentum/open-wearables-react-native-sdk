@@ -3,9 +3,19 @@ package expo.modules.openwearables
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.functions.Coroutine
+import expo.modules.kotlin.Promise
 import com.openwearables.health.sdk.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 public class OpenWearablesModule : Module() {
+  companion object {
+    private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+  }
+
   public override fun definition() = ModuleDefinition {
     Name("OpenWearablesHealthSDK")
 
@@ -40,16 +50,11 @@ public class OpenWearablesModule : Module() {
       }
     }
 
+    // onForeground()/onBackground() are driven by the native SDK's own ProcessLifecycle observer (0.13.0+).
     OnActivityEntersForeground {
       appContext.activityProvider?.currentActivity?.let { activity ->
         OpenWearablesHealthSDK.getInstance().setActivity(activity)
       }
-
-      OpenWearablesHealthSDK.getInstance().onForeground()
-    }
-
-    OnActivityEntersBackground {
-      OpenWearablesHealthSDK.getInstance().onBackground()
     }
 
     OnActivityDestroys {
@@ -57,8 +62,8 @@ public class OpenWearablesModule : Module() {
     }
 
     // MARK: - Configure
-    Function("configure") { host: String, customSyncURL: String? ->
-      OpenWearablesHealthSDK.getInstance().configure(host, customSyncURL)
+    Function("configure") { host: String, options: ConfigureOptions? ->
+      OpenWearablesHealthSDK.getInstance().configure(host, options?.customSyncURL)
     }
 
     // MARK: - Auth
@@ -100,14 +105,24 @@ public class OpenWearablesModule : Module() {
       OpenWearablesHealthSDK.getInstance().setSyncInterval(minutes)
     }
 
-    AsyncFunction("startBackgroundSync") Coroutine { syncDaysBack: Int? ->
-      // The native returns Unit and throws when it cannot start; iOS resolves false instead.
-      try {
-        OpenWearablesHealthSDK.getInstance().startBackgroundSync(syncDaysBack)
-        return@Coroutine true
-      } catch (e: IllegalStateException) {
-        sendEvent("onLog", mapOf("message" to "Cannot start sync: ${e.message}"))
-        return@Coroutine false
+    AsyncFunction("startBackgroundSync") { syncDaysBack: Int? ->
+      var startError: IllegalStateException? = null
+      syncScope.launch(start = CoroutineStart.UNDISPATCHED) {
+        // The native returns Unit and throws when it cannot start; iOS resolves false instead.
+        try {
+          OpenWearablesHealthSDK.getInstance().startBackgroundSync(syncDaysBack)
+        } catch (e: IllegalStateException) {
+          startError = e
+        } catch (e: Exception) {
+          runCatching { sendEvent("onLog", mapOf("message" to "Background sync failed: ${e.message}")) }
+        }
+      }
+      val error = startError
+      if (error == null) {
+        true
+      } else {
+        sendEvent("onLog", mapOf("message" to "Cannot start sync: ${error.message}"))
+        false
       }
     }
 
@@ -150,7 +165,26 @@ public class OpenWearablesModule : Module() {
     Function("setProvider") { providerId: String ->
       OpenWearablesHealthSDK.getInstance().setProvider(providerId)
     }
-    
+
+    // MARK: - mTLS client certificate (Android KeyChain)
+    AsyncFunction("pickClientCertificate") { hostHint: String?, promise: Promise ->
+      // The KeyChain picker needs an Activity; refresh it in case the module was created before one existed.
+      appContext.activityProvider?.currentActivity?.let { activity ->
+        OpenWearablesHealthSDK.getInstance().setActivity(activity)
+      }
+      OpenWearablesHealthSDK.getInstance().pickClientCertificate(hostHint) { alias ->
+        promise.resolve(alias)
+      }
+    }
+
+    Function("getClientCertificateAlias") {
+      OpenWearablesHealthSDK.getInstance().getClientCertificateAlias()
+    }
+
+    Function("clearClientCertificate") {
+      OpenWearablesHealthSDK.getInstance().clearClientCertificate()
+    }
+
     // MARK: - Logs
     Function("setLogLevel") { levelId: Int ->
       val level = OWLogLevel.entries.getOrElse(levelId) {

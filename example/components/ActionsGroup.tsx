@@ -1,6 +1,6 @@
 import OpenWearablesHealthSDK, { HealthDataType } from "open-wearables";
 import { useState } from "react";
-import { Alert } from "react-native";
+import { Alert, Platform } from "react-native";
 import { Group } from "./Group";
 import { ActionRow } from "./ActionRow";
 import { SyncOptionsModal } from "./SyncOptionsModal";
@@ -23,6 +23,11 @@ export function ActionsGroup({
   onToast,
 }: ActionsGroupProps) {
   const [isSyncModalVisible, setSyncModalVisible] = useState(false);
+  const [certAlias, setCertAlias] = useState<string | null>(() =>
+    Platform.OS === "android"
+      ? OpenWearablesHealthSDK.getClientCertificateAlias()
+      : null
+  );
 
   const requestAuthorization = async () => {
     const granted = await OpenWearablesHealthSDK.requestAuthorization(
@@ -97,6 +102,19 @@ export function ActionsGroup({
     }
   };
 
+  // mTLS client certificate (Android only): pick one, or clear the current one.
+  const toggleClientCertificate = async () => {
+    if (certAlias) {
+      OpenWearablesHealthSDK.clearClientCertificate();
+      setCertAlias(null);
+      onToast("Client certificate cleared");
+      return;
+    }
+    const alias = await OpenWearablesHealthSDK.pickClientCertificate();
+    setCertAlias(alias);
+    onToast(alias ? `Using certificate "${alias}"` : "No certificate selected");
+  };
+
   return (
     <>
       <SyncOptionsModal
@@ -149,6 +167,19 @@ export function ActionsGroup({
           </>
         )}
       </Group>
+      {Platform.OS === "android" && (
+        <Group name="mTLS">
+          <ActionRow
+            title={certAlias ? "Clear Client Certificate" : "Pick Client Certificate"}
+            description={
+              certAlias ? `mTLS with "${certAlias}"` : "Plain TLS (no mTLS)"
+            }
+            iconName="key-outline"
+            iconBgColor="#3A3A3C"
+            onPress={toggleClientCertificate}
+          />
+        </Group>
+      )}
     </>
   );
 }

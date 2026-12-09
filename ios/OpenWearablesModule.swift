@@ -25,9 +25,12 @@ public class OpenWearablesModule: Module {
         }
         
         // MARK: - Configure        
-        Function("configure") { (host: String, customSyncURL: String?) in
-            // TODO: customSyncURL is dropped — the iOS SDK's configure(host:) takes no such parameter.
-            OpenWearablesHealthSDK.shared.configure(host: host)
+        Function("configure") { (host: String, options: ConfigureOptions?) in
+            // TODO: customSyncURL is dropped — the iOS SDK's configure(host:tokenRefreshURL:) takes no such parameter.
+            OpenWearablesHealthSDK.shared.configure(
+                host: host,
+                tokenRefreshURL: options?.tokenRefreshURL
+            )
         }
         
         // MARK: - Auth        
@@ -126,6 +129,17 @@ public class OpenWearablesModule: Module {
         Function("setProvider") { (providerId: String) in
             return providerId == "apple"
         }
+
+        // MARK: - mTLS client certificate (Android only)
+        AsyncFunction("pickClientCertificate") { (hostHint: String?, promise: Promise) in
+            promise.resolve(nil as String?)
+        } // (not implemented in iOS SDK)
+
+        Function("getClientCertificateAlias") { () -> String? in
+            return nil
+        } // (not implemented in iOS SDK)
+
+        Function("clearClientCertificate") { } // (not implemented in iOS SDK)
 
         // MARK: - Logs
         Function("setLogLevel") { (levelId: Int) in

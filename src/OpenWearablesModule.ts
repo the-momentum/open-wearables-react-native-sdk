@@ -1,5 +1,6 @@
 import { NativeModule, requireNativeModule } from "expo-modules-core";
 import {
+  ConfigureOptions,
   HealthDataType,
   OpenWearablesModuleEvents,
   HealthDataProvider,
@@ -10,7 +11,7 @@ import {
 
 declare class OpenWearablesModule extends NativeModule<OpenWearablesModuleEvents> {
   // MARK: - Configure
-  configure(host: string, customSyncURL?: string): void;
+  configure(host: string, options?: ConfigureOptions): void;
 
   // MARK: - Auth
   signIn(
@@ -40,6 +41,11 @@ declare class OpenWearablesModule extends NativeModule<OpenWearablesModuleEvents
   // MARK: - Providers
   getAvailableProviders(): HealthDataProvider[];
   setProvider(providerId: string): boolean;
+
+  // MARK: - mTLS client certificate (Android only; iOS resolves/returns null and clear is a no-op)
+  pickClientCertificate(hostHint?: string | null): Promise<string | null>;
+  getClientCertificateAlias(): string | null;
+  clearClientCertificate(): void;
 
   // MARK: - Logs
   setLogLevel(logLevel: OWLogLevel): void;

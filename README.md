@@ -12,6 +12,54 @@ It is a wrapper for the native iOS and Android SDKs to allow React Native apps t
 | iOS      | Implemented (via `OpenWearablesHealthSDK` CocoaPod, requires iOS 16.4+)       |
 | Android  | Implemented (via Maven Local dependency `com.openwearables.health:sdk:0.13.3`) |
 
+## Migration to 0.3.1
+
+Same native SDKs as 0.3.0 (iOS `0.16.0`, Android `0.13.3`). One JS call changed signature
+(`configure`), and some behaviour changed:
+
+- **Breaking: `configure()` takes an options object**: replace `configure(host, customSyncURL)` with
+  `configure(host, { customSyncURL })`. `tokenRefreshURL` (iOS SDK `0.15.0`+) is now exposed through
+  the same object. See [`configure`](#configurehost-string-options-configureoptions-void).
+- **New `HealthDataType` values**: running dynamics (`runningPower`, `runningSpeed`,
+  `runningVerticalOscillation`, `runningGroundContactTime`), cycling metrics (`cyclingPower`,
+  `cyclingCadence`, `cyclingSpeed`, `cyclingFunctionalThresholdPower`), workout effort scores
+  (`workoutEffortScore`, `estimatedWorkoutEffortScore`) and `totalEnergy`. Several are
+  platform/OS-specific — see [HealthDataType](#healthdatatype). Unsupported values are ignored by
+  the native SDK, so passing them on the wrong platform is safe.
+- **New iOS-only `HealthDataType` values** (iOS SDK `0.16.0`): `heartRateVariabilityRMSSD`,
+  `heartRateRecoveryOneMinute`, 34 dietary types (fats, fibre, sugar, cholesterol, minerals, caffeine,
+  vitamins) and `food`. See [HealthDataType](#healthdatatype) and
+  [Upgrading from a version < 0.3.1](#upgrading-from-a-version--031) for the backend they need.
+- **Android: `startBackgroundSync()` resolves as soon as sync has started**, like iOS. Under Android
+  SDK `0.13.x` it otherwise waited for the first sync (often the full historical export) to finish.
+  Errors during that first sync are now reported through `onLog` instead of the promise.
+- **Android: foreground/background is now tracked by the native SDK itself.** The bridge no longer
+  forwards activity lifecycle events, so the foreground resume no longer runs twice.
+- **New Android-only mTLS APIs**: [`pickClientCertificate()`, `getClientCertificateAlias()`,
+  `clearClientCertificate()`](#mtls-client-certificate-android-only).
+
+Native behaviour that already shipped with 0.3.0 (Android SDK `0.13.x`) and is documented here:
+
+- **Android: `signIn()` always resets anchors**, so the next sync after every sign-in is a full
+  export.
+- **Android: new Health Connect permissions** are merged from the native SDK manifest:
+  `READ_HEALTH_DATA_HISTORY` (needed to export more than ~30 days back), `READ_POWER`, `READ_SPEED`,
+  `READ_TOTAL_CALORIES_BURNED`, `READ_CYCLING_PEDALING_CADENCE`. Update your Play Console Health
+  Connect declaration if you request these types.
+- **Android: partial permission grants are honoured** — sync uploads the granted types instead of
+  requiring all of them.
+
+## Upgrading from a version < 0.3.1
+
+- **Backend:** the iOS dietary types, `food` and `heartRateVariabilityRMSSD` need **Open Wearables
+  backend `0.10.0`+** (the-momentum/open-wearables#1674, #1750). Older backends accept the upload but
+  silently drop that data. Because the SDK still advances its anchor, the data is only sent again after
+  a backend upgrade if [`resetAnchors()`](#resetanchors-void) is called. **Upgrade the backend before
+  shipping.**
+- **Android:** publish `com.openwearables.health:sdk:0.13.3` to `mavenLocal` (see
+  [Android (temporary setup)](#android-temporary-setup)). Your Play Console Health Connect declaration
+  may need an update for the new permissions (see [Migration to 0.3.1](#migration-to-031)).
+
 ## Changes in 0.3.0
 
 The native SDKs are bumped to iOS `0.16.0` and Android `0.13.3`. The JS API is unchanged.
@@ -42,17 +90,26 @@ rejected with `No resumable sync session` on Android while iOS resolved `false`.
 
 ## Platform differences
 
-The JS API is identical on both platforms, but two calls cannot behave identically because the
+The JS API is identical on both platforms, but some calls cannot behave identically because the
 underlying native SDKs differ:
 
 | API | iOS | Android |
 | --- | --- | --- |
 | `setSyncInterval(minutes)` | **No-op.** The iOS SDK has no sync-interval API; the system schedules background delivery itself. | Honoured, but floored at 15 minutes by WorkManager. |
-| `configure(host, customSyncURL)` | `customSyncURL` is **ignored** — the iOS SDK's `configure(host:)` accepts no such parameter, and `getStoredCredentials().customSyncUrl` is therefore always `null`. | Both arguments are honoured and reflected in `getStoredCredentials()`. |
+| `configure(host, options)` | `customSyncURL` is **ignored** — the iOS SDK has no such option, and `getStoredCredentials().customSyncUrl` is therefore always `null`. `tokenRefreshURL` is honoured. | `customSyncURL` is honoured and reflected in `getStoredCredentials()`. `tokenRefreshURL` is **ignored** — the Android SDK has no such option. |
+| `pickClientCertificate()` / `getClientCertificateAlias()` / `clearClientCertificate()` | **Stubs.** Resolve / return `null`; `clearClientCertificate()` is a no-op. | Backed by the Android KeyChain (mTLS). |
 
 `getAvailableProviders()` returns a single `apple` / "Apple Health" entry on iOS, and the installed
 provider(s) (`google`, `samsung`) on Android. Accordingly `setProvider("apple")` resolves `true` on
 iOS and any other id resolves `false`.
+
+### Native features not exposed yet
+
+These exist in only one native SDK and are intentionally **not** bridged yet:
+
+| Native API | Platform | Notes |
+| --- | --- | --- |
+| `redeemInvitationCode(host, code)` | Android `0.13.0`+ | `POST {host}/api/v1/invitation-code/redeem` through the SDK's HTTP client (presents the mTLS cert when configured). iOS has no equivalent. |
 
 ## Installation
 
@@ -177,9 +234,22 @@ await OpenWearablesHealthSDK.startBackgroundSync();
 
 ### Configuration
 
-#### `configure(host: string): void`
+#### `configure(host: string, options?: ConfigureOptions): void`
 
-Sets the backend host URL for the SDK.
+Sets the backend host URL for the SDK. `options` is optional; each field only applies on one platform
+and is ignored on the other:
+
+| Field | Platform | Description |
+| --- | --- | --- |
+| `customSyncURL` | Android | Replaces the sync upload endpoint. `{userId}` / `{user_id}` is replaced with the signed-in user id; without a placeholder, uploads go to `{customSyncURL}/sdk/users/{userId}/sync`. |
+| `tokenRefreshURL` | iOS | Absolute URL used to refresh the access token, for deployments whose auth server is not the sync host. Without it, refresh goes to `{host}/api/v1/token/refresh`. |
+
+```ts
+OpenWearablesHealthSDK.configure("https://your-api-host.com", {
+  customSyncURL: "https://sync.example.com/users/{userId}/data",
+  tokenRefreshURL: "https://auth.example.com/token/refresh",
+});
+```
 
 ---
 
@@ -192,8 +262,8 @@ Signs in a user. `accessToken`, `refreshToken`, and `apiKey` are optional.
 #### `signOut(): void`
 
 Signs out the current user. Reports the disconnect to the backend
-(`DELETE /users/{userId}/connections/{provider}`) before clearing the session, stops sync and
-clears all local state.
+(`DELETE /users/{userId}/connections/{provider}`, best effort with a 10 s timeout) before clearing the
+session, stops sync and clears all local state.
 
 #### `updateTokens(accessToken: string, refreshToken: string | null): void`
 
@@ -227,6 +297,10 @@ See `[HealthDataType](#healthdatatype)` for the full list of supported types.
 Starts background health data sync, optionally limiting how many days back to sync. Resolves `true`
 if started successfully, and `false` when it could not start — most commonly because the SDK is not
 configured or no user is signed in. It resolves `false` rather than rejecting on both platforms.
+
+The promise resolves as soon as sync has *started*. It does not wait for the first sync (often the
+full historical export) to finish. Poll [`getSyncStatus()`](#getsyncstatus-syncstatus) (`isSyncing`,
+`sentCount`, `initialExportDone`) to follow its progress.
 
 > **Widening the range needs `resetAnchors()` first.** Query anchors survive `stopBackgroundSync()`,
 > and neither native SDK compares the new `syncDaysBack` against the previous one. After a first
@@ -322,6 +396,28 @@ Returns the credentials currently stored by the SDK. Synchronous — no `await` 
 
 ---
 
+### mTLS client certificate (Android only)
+
+Android can present a client certificate from the Android KeyChain on every SDK request. With no
+certificate selected the SDK uses plain TLS. On iOS these calls are stubs (see
+[Platform differences](#platform-differences)).
+
+#### `pickClientCertificate(hostHint?: string | null): Promise<string | null>`
+
+Opens the system KeyChain picker. Resolves with the selected alias (persisted and applied
+immediately), or `null` if the user cancelled or no Activity is available. `hostHint` defaults to
+the host passed to `configure()`.
+
+#### `getClientCertificateAlias(): string | null`
+
+Returns the currently selected KeyChain alias, or `null`.
+
+#### `clearClientCertificate(): void`
+
+Forgets the selected alias and rebuilds the HTTP client without a client certificate.
+
+---
+
 ### Events
 
 Subscribe to native SDK events using the standard Expo module event emitter:
@@ -355,31 +451,73 @@ authSub.remove();
 
 ### HealthDataType
 
-The following health data type identifiers can be passed to `requestAuthorization`:
+The following health data type identifiers can be passed to `requestAuthorization`. Unsupported
+values are ignored by the native SDK, so passing them on the wrong platform (or OS version) is safe.
+
+#### Shared
 
 **Activity & Mobility**
-`steps`, `distanceWalkingRunning`, `distanceCycling`, `flightsClimbed`, `walkingSpeed`, `walkingStepLength`, `walkingAsymmetryPercentage`, `walkingDoubleSupportPercentage`, `sixMinuteWalkTestDistance`, `activeEnergy`, `basalEnergy`
+`steps`, `distanceWalkingRunning`, `distanceCycling`, `flightsClimbed`, `activeEnergy`, `basalEnergy`
 
 **Heart & Cardiovascular**
 `heartRate`, `restingHeartRate`, `heartRateVariabilitySDNN`, `vo2Max`, `oxygenSaturation`, `respiratoryRate`
 
 **Body Measurements**
-`bodyMass`, `height`, `bmi`, `bodyFatPercentage`, `leanBodyMass`, `waistCircumference`, `bodyTemperature`
+`bodyMass`, `height`, `bmi`, `bodyFatPercentage`, `leanBodyMass`, `bodyTemperature`
 
 **Blood & Metabolic**
-`bloodGlucose`, `insulinDelivery`, `bloodPressureSystolic`, `bloodPressureDiastolic`, `bloodPressure`
+`bloodGlucose`, `bloodPressureSystolic`, `bloodPressureDiastolic`, `bloodPressure`
 
-**Sleep & Mindfulness**
-`sleep`, `mindfulSession`
+**Sleep**
+`sleep`
+
+**Nutrition**
+`dietaryWater`
+
+**Running & Cycling**
+`runningPower` (iOS 16+), `cyclingPower` (iOS 17+), `cyclingCadence` (iOS 17+), `cyclingSpeed` (iOS 17+)
+
+**Workout**
+`workout`
+
+#### iOS only
+
+**Activity & Mobility**
+`walkingSpeed`, `walkingStepLength`, `walkingAsymmetryPercentage`, `walkingDoubleSupportPercentage`, `sixMinuteWalkTestDistance`
+
+**Heart & Cardiovascular**
+`heartRateVariabilityRMSSD` (iOS 27+, apps built with Xcode 27), `heartRateRecoveryOneMinute` (iOS 16+)
+
+**Body Measurements**
+`waistCircumference`
+
+**Blood & Metabolic**
+`insulinDelivery`
+
+**Mindfulness**
+`mindfulSession`
 
 **Reproductive Health**
 `menstrualFlow`, `cervicalMucusQuality`, `ovulationTestResult`, `sexualActivity`
 
 **Nutrition**
-`dietaryEnergyConsumed`, `dietaryCarbohydrates`, `dietaryProtein`, `dietaryFatTotal`, `dietaryWater`
+`dietaryEnergyConsumed`, `dietaryCarbohydrates`, `dietaryFiber`, `dietarySugar`, `dietaryProtein`, `dietaryFatTotal`, `dietaryFatSaturated`, `dietaryFatMonounsaturated`, `dietaryFatPolyunsaturated`, `dietaryCholesterol`, `dietarySodium`, `dietaryPotassium`, `dietaryChloride`, `dietaryCaffeine`, `dietaryCalcium`, `dietaryIron`, `dietaryMagnesium`, `dietaryPhosphorus`, `dietaryVitaminA`, `dietaryVitaminB6`, `dietaryVitaminB12`, `dietaryVitaminC`, `dietaryVitaminD`, `dietaryVitaminE`, `dietaryVitaminK`, `dietaryThiamin`, `dietaryRiboflavin`, `dietaryNiacin`, `dietaryFolate`, `dietaryBiotin`, `dietaryPantothenicAcid`, `dietaryZinc`, `dietaryCopper`, `dietaryManganese`, `dietarySelenium`, `dietaryChromium`, `dietaryMolybdenum`, `dietaryIodine`, `food`
+
+`food` syncs HealthKit food entries and links each dietary sample to its meal via `parentId`; it is not a permission itself (read access comes from the dietary types).
+
+**Running & Cycling**
+`runningVerticalOscillation` (iOS 16+), `runningGroundContactTime` (iOS 16+), `cyclingFunctionalThresholdPower` (iOS 17+)
 
 **Workout**
-`workout`
+`workoutEffortScore` (iOS 18+), `estimatedWorkoutEffortScore` (iOS 18+)
 
 **Aliases**
 `restingEnergy`, `bloodOxygen`
+
+#### Android only
+
+**Running & Cycling**
+`runningSpeed`
+
+**Energy**
+`totalEnergy`
