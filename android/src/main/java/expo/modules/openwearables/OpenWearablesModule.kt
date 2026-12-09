@@ -10,7 +10,6 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlin.coroutines.cancellation.CancellationException
 
 public class OpenWearablesModule : Module() {
   companion object {
@@ -107,20 +106,15 @@ public class OpenWearablesModule : Module() {
     }
 
     AsyncFunction("startBackgroundSync") { syncDaysBack: Int? ->
-      val callerThread = Thread.currentThread()
       var startError: IllegalStateException? = null
       syncScope.launch(start = CoroutineStart.UNDISPATCHED) {
         // The native returns Unit and throws when it cannot start; iOS resolves false instead.
         try {
           OpenWearablesHealthSDK.getInstance().startBackgroundSync(syncDaysBack)
-        } catch (e: CancellationException) {
-          throw e
+        } catch (e: IllegalStateException) {
+          startError = e
         } catch (e: Exception) {
-          if (e is IllegalStateException && Thread.currentThread() === callerThread) {
-            startError = e
-          } else {
-            runCatching { sendEvent("onLog", mapOf("message" to "Background sync failed: ${e.message}")) }
-          }
+          runCatching { sendEvent("onLog", mapOf("message" to "Background sync failed: ${e.message}")) }
         }
       }
       val error = startError
