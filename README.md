@@ -357,6 +357,12 @@ authSub.remove();
 
 The following health data type identifiers can be passed to `requestAuthorization`:
 
+> **Some types need a newer iOS SDK than the bundled `0.16.0`.** The symptoms and health events need
+> an iOS SDK release after `0.17.0`. The reproductive health types other than `menstrualFlow`,
+> `cervicalMucusQuality`, `ovulationTestResult` and `sexualActivity` need `0.17.0`. Symptoms and
+> health events are iOS only. The native SDKs ignore any type they don't support, so requesting one
+> alongside supported types is safe on both platforms.
+
 **Activity & Mobility**
 `steps`, `distanceWalkingRunning`, `distanceCycling`, `flightsClimbed`, `walkingSpeed`, `walkingStepLength`, `walkingAsymmetryPercentage`, `walkingDoubleSupportPercentage`, `sixMinuteWalkTestDistance`, `activeEnergy`, `basalEnergy`
 
@@ -373,7 +379,13 @@ The following health data type identifiers can be passed to `requestAuthorizatio
 `sleep`, `mindfulSession`
 
 **Reproductive Health**
-`menstrualFlow`, `cervicalMucusQuality`, `ovulationTestResult`, `sexualActivity`
+`menstrualFlow`, `intermenstrualBleeding`, `infrequentMenstrualCycles`, `irregularMenstrualCycles`, `persistentIntermenstrualBleeding`, `prolongedMenstrualPeriods`, `cervicalMucusQuality`, `ovulationTestResult`, `progesteroneTestResult`, `sexualActivity`, `contraceptive`, `pregnancy`, `pregnancyTestResult`, `lactation`, `bleedingDuringPregnancy` (iOS 18.0+), `bleedingAfterPregnancy` (iOS 18.0+), `menopausalState` (iOS 27.0+), `bleedingAfterMenopause` (iOS 27.0+), `basalBodyTemperature`
+
+**Symptoms**
+`abdominalCramps`, `acne`, `appetiteChanges`, `bladderIncontinence`, `bloating`, `breastPain`, `chestTightnessOrPain`, `chills`, `constipation`, `coughing`, `diarrhea`, `dizziness`, `drySkin`, `fainting`, `fatigue`, `fever`, `generalizedBodyAche`, `hairLoss`, `headache`, `heartburn`, `hotFlashes`, `lossOfSmell`, `lossOfTaste`, `lowerBackPain`, `memoryLapse`, `moodChanges`, `nausea`, `nightSweats`, `pelvicPain`, `rapidPoundingOrFlutteringHeartbeat`, `runnyNose`, `shortnessOfBreath`, `sinusCongestion`, `skippedHeartbeat`, `sleepChanges`, `soreThroat`, `vaginalDryness`, `vomiting`, `wheezing`
+
+**Health Events**
+`appleStandHour`, `appleWalkingSteadinessEvent`, `environmentalAudioExposureEvent`, `headphoneAudioExposureEvent`, `highHeartRateEvent`, `lowHeartRateEvent`, `irregularHeartRhythmEvent`, `lowCardioFitnessEvent`, `handwashingEvent`, `toothbrushingEvent`, `sleepApneaEvent` (iOS 18.0+), `hypertensionEvent` (iOS 26.2+)
 
 **Nutrition**
 `dietaryEnergyConsumed`, `dietaryCarbohydrates`, `dietaryProtein`, `dietaryFatTotal`, `dietaryWater`
