@@ -4,13 +4,13 @@ plugins {
 }
 
 group = 'expo.modules.openwearables'
-version = '0.3.0'
+version = '0.4.0'
 
 android {
   namespace "expo.modules.openwearables"
   defaultConfig {
     versionCode 1
-    versionName "0.3.0"
+    versionName "0.4.0"
   }
   lintOptions {
     abortOnError false
@@ -23,5 +23,5 @@ repositories {
 }
 
 dependencies {
-    implementation("com.openwearables.health:sdk:0.13.3")
+    implementation("com.openwearables.health:sdk:0.14.0")
 }
