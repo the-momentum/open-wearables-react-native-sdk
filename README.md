@@ -10,7 +10,34 @@ It is a wrapper for the native iOS and Android SDKs to allow React Native apps t
 | Platform | Status                                                                        |
 | -------- | ----------------------------------------------------------------------------- |
 | iOS      | Implemented (via `OpenWearablesHealthSDK` CocoaPod, requires iOS 16.4+)       |
-| Android  | Implemented (via Maven Local dependency `com.openwearables.health:sdk:0.13.3`) |
+| Android  | Implemented (via Maven Local dependency `com.openwearables.health:sdk:0.14.0`) |
+
+## Changes in 0.4.0
+
+The native SDKs are bumped to iOS `0.17.0` and Android `0.14.0`. The JS API is unchanged.
+
+> [!WARNING]
+> **Requires Open Wearables 0.11.0 or later.** iOS now sends percentages (body fat, walking asymmetry
+> and the other `%` values) on a 0-100 scale, the same as Android. Older backends multiply body fat and
+> walking percentages by 100 again. Upgrade the backend before you release an app with this version.
+
+- **Deleted samples** (both platforms): most samples deleted in Apple Health, Health Connect or
+  Samsung Health are removed on the server too. This needs a backend that supports
+  `data.replaceRanges` (the-momentum/open-wearables#2205). Older backends keep the deleted samples.
+- **Android, background sync without Samsung Health**: phones such as Pixel or OnePlus now read
+  Health Connect in the background when no provider was selected.
+- **Android, no foreground service**: background sync no longer shows a notification. If your app
+  posts its own notifications, declare `android.permission.POST_NOTIFICATIONS` in your own manifest,
+  because the SDK no longer adds it.
+- **Android, new permissions**: the SDK manifest adds `READ_NUTRITION`, `READ_MENSTRUATION`,
+  `READ_INTERMENSTRUAL_BLEEDING`, `READ_CERVICAL_MUCUS`, `READ_OVULATION_TEST`,
+  `READ_SEXUAL_ACTIVITY` and `READ_BASAL_BODY_TEMPERATURE` (all `android.permission.health.*`) to your
+  app. Declare the ones you use in the Play Console health apps declaration and remove the others:
+  in an Expo app list them in `android.blockedPermissions` in `app.json`, in a bare app use
+  `tools:node="remove"` in the manifest.
+
+The new types in the native SDKs (for example workout routes and sleeping wrist temperature) are not in
+`HealthDataType` yet.
 
 ## Changes in 0.3.0
 
@@ -109,7 +136,7 @@ cd ios && pod install
 The Android implementation currently relies on a local Maven dependency:
 
 ```
-implementation("com.openwearables.health:sdk:0.13.3")
+implementation("com.openwearables.health:sdk:0.14.0")
 ```
 
 To test the Android integration using `mavenLocal`, please refer to the setup instructions in the example app:
