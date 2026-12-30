@@ -18,7 +18,14 @@ Pod::Spec.new do |s|
   s.static_framework = true
 
   s.dependency 'ExpoModulesCore'
-  s.dependency 'OpenWearablesHealthSDK', '0.17.0'
+
+  # CocoaPods trunk accepts no new versions since 2026-12-02, so the native SDK comes from its git tag
+  # through Swift Package Manager. `spm_dependency` is provided by React Native 0.75+.
+  spm_dependency(s,
+    url: 'https://github.com/the-momentum/open_wearables_ios_sdk.git',
+    requirement: { kind: 'exactVersion', version: '0.17.0' },
+    products: ['OpenWearablesHealthSDK']
+  )
 
   # Swift/Objective-C compatibility
   s.pod_target_xcconfig = {

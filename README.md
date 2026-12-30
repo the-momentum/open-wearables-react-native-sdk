@@ -9,7 +9,7 @@ It is a wrapper for the native iOS and Android SDKs to allow React Native apps t
 
 | Platform | Status                                                                        |
 | -------- | ----------------------------------------------------------------------------- |
-| iOS      | Implemented (via `OpenWearablesHealthSDK` CocoaPod, requires iOS 16.4+)       |
+| iOS      | Implemented (via the `OpenWearablesHealthSDK` Swift package, requires iOS 16.4+ and React Native 0.75+) |
 | Android  | Implemented (via Maven Local dependency `com.openwearables.health:sdk:0.14.0`) |
 
 ## Changes in 0.4.0
@@ -21,6 +21,10 @@ The native SDKs are bumped to iOS `0.17.0` and Android `0.14.0`. The JS API is u
 > and the other `%` values) on a 0-100 scale, the same as Android. Older backends multiply body fat and
 > walking percentages by 100 again. Upgrade the backend before you release an app with this version.
 
+- **iOS, native SDK from Swift Package Manager**: CocoaPods accepts no new versions since December 2026,
+  so `pod install` now adds the native SDK as a Swift package. You do not have to change your `Podfile`,
+  but you need React Native 0.75 or later. If your `Podfile` lists `OpenWearablesHealthSDK`, remove that
+  line.
 - **Deleted samples** (both platforms): most samples deleted in Apple Health, Health Connect or
   Samsung Health are removed on the server too. This needs a backend that supports
   `data.replaceRanges` (the-momentum/open-wearables#2205). Older backends keep the deleted samples.
